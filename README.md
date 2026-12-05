@@ -22,6 +22,10 @@
 </p>
 
 <p align="center">
+  <a href="https://www.buymeacoffee.com/sharafas.om"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="50"></a>
+</p>
+
+<p align="center">
   <a href="#-download">Download</a> •
   <a href="#-what-it-does">Features</a> •
   <a href="#-meet-the-cast">The cast</a> •
