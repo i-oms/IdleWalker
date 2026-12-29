@@ -104,6 +104,12 @@ pub struct Wiring {
 // ---- The frame pump ----------------------------------------------------------------------
 
 const WATCH_INTERVAL_MS: u64 = 30;
+/// The idle poll while nothing needs watching closely: the cursor is at rest, no window
+/// of ours is open and nothing follows the buttons or the keys.
+const RESTING_INTERVAL_MS: u64 = 200;
+/// How long after the cursor last moved the idle poll stays quick: longer than the
+/// longest hot-corner dwell, so a corner is always timed at the quick rate.
+const WATCH_AFTER_MOVE_SECS: f64 = 2.0;
 const MIN_TICK_MS: f64 = 9.0;
 const HALF_RATE_MIN_TICK_MS: f64 = 20.0;
 const MAX_FLUSHES_PER_TICK: i32 = 8;
@@ -112,6 +118,8 @@ const CLOCK_TICK_MS: f64 = 16.0;
 #[derive(Default)]
 struct PumpState {
     animating: AtomicBool,
+    /// Nothing to animate and nothing to watch closely: the idle poll may slow down.
+    resting: AtomicBool,
     half_rate: AtomicBool,
     stopping: AtomicBool,
     pending: AtomicBool,
@@ -119,7 +127,8 @@ struct PumpState {
 
 /// One tick per screen refresh while animating (never faster than about 100 Hz), a lazy
 /// poll while idle: it also drives the hot corners, so it samples well within the
-/// shortest dwell. Where there is no compositor wait, it paces by the clock.
+/// shortest dwell, and slows further only while the cursor rests and nothing else needs
+/// watching. Where there is no compositor wait, it paces by the clock.
 fn spawn_pump(state: Arc<PumpState>, proxy: EventLoopProxy<UserEvent>, desktop: Arc<dyn Desktop>) {
     let _ = std::thread::Builder::new()
         .name("IdleWalker frame pump".into())
@@ -153,7 +162,12 @@ fn spawn_pump(state: Arc<PumpState>, proxy: EventLoopProxy<UserEvent>, desktop: 
                     }
                 } else {
                     desktop.pacing_idle();
-                    std::thread::sleep(Duration::from_millis(WATCH_INTERVAL_MS));
+                    let ms = if state.resting.load(Ordering::Relaxed) {
+                        RESTING_INTERVAL_MS
+                    } else {
+                        WATCH_INTERVAL_MS
+                    };
+                    std::thread::sleep(Duration::from_millis(ms));
                 }
                 // Never queue a second tick while one is waiting.
                 if state.pending.swap(true, Ordering::AcqRel) {
@@ -196,6 +210,8 @@ struct App {
     paint: RenderThread,
     font: Font,
     last_tick: f64,
+    /// Until when the idle poll stays quick, the cursor having moved.
+    watch_until: f64,
     next_topmost: f64,
     next_dialog_refresh: f64,
     paint_every: i32,
@@ -245,6 +261,7 @@ impl App {
             font: Font::new(),
             proxy,
             last_tick: 0.0,
+            watch_until: 0.0,
             next_topmost: 0.0,
             next_dialog_refresh: 0.0,
             paint_every: 1,
@@ -428,6 +445,19 @@ impl App {
         let finder_on = self.finder.as_ref().is_some_and(|f| f.active());
         self.pump.animating.store(
             report.any_visible || ripple_on || highlight_on || finder_on || self.about.is_some(),
+            Ordering::Relaxed,
+        );
+        // A resting cursor cannot reach a corner or a menu, so the poll may slow down;
+        // the buttons and the keys are only followed for the two indicators.
+        if report.moved {
+            self.watch_until = now + WATCH_AFTER_MOVE_SECS;
+        }
+        let choices = self.session.choices();
+        self.pump.resting.store(
+            now >= self.watch_until
+                && self.dialogs.is_empty()
+                && !choices.click_highlight
+                && !choices.find_cursor,
             Ordering::Relaxed,
         );
         let _ = el;
@@ -648,6 +678,7 @@ impl App {
     ) {
         if let Some(d) = Dialog::open(el, title, place, size, kind, self.services.clone()) {
             self.dialogs.insert(d.window.id(), d);
+            self.pump.resting.store(false, Ordering::Relaxed);
         }
     }
 
@@ -869,7 +900,12 @@ impl App {
 
     /// A press outside dismisses the menu, even if the system never gave it the focus.
     fn close_menu_on_outside_press(&mut self) {
-        if !self.desktop().mouse_button_down() {
+        // Only an open menu makes the button worth asking for.
+        let menu_open = self
+            .dialogs
+            .values()
+            .any(|d| matches!(d.kind, Kind::Menu(_)));
+        if !menu_open || !self.desktop().mouse_button_down() {
             return;
         }
         let c = self.session.cursor();

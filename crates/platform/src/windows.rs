@@ -412,7 +412,28 @@ pub fn legacy_setting(name: &str) -> Option<i32> {
 
 // ---- Monitors and the cursor ---------------------------------------------------------
 
+/// How long a reading of the monitor layout is reused: it is asked for every frame, and
+/// a plugged-in monitor or a moved taskbar still shows within this.
+const SCREENS_TTL: std::time::Duration = std::time::Duration::from_millis(500);
+
 pub fn screens() -> Vec<Screen> {
+    static CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<Screen>)>> =
+        std::sync::Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, list)) = cache.as_ref() {
+        if at.elapsed() < SCREENS_TTL {
+            return list.clone();
+        }
+    }
+    let list = read_screens();
+    // Nothing to keep while no monitor answers (the secure desktop, say).
+    if !list.is_empty() {
+        *cache = Some((std::time::Instant::now(), list.clone()));
+    }
+    list
+}
+
+fn read_screens() -> Vec<Screen> {
     unsafe extern "system" fn each(m: isize, _dc: isize, _r: *mut RECT, data: isize) -> i32 {
         let out = &mut *(data as *mut Vec<isize>);
         out.push(m);

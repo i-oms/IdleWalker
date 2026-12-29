@@ -25,6 +25,13 @@ Notable changes are recorded here. The format follows
   write to the bot is paired, and only that one is obeyed. The terminal prompt and brains windows stay on the
   computer.
 
+### Changed
+
+- Lighter while nothing is on screen: once the cursor has rested for two seconds, with no
+  window of the program open and neither *Highlight mouse clicks* nor *Find cursor* ticked,
+  the program looks at the mouse five times a second instead of thirty. On Windows the
+  monitor layout is re-read twice a second, as on macOS and Linux, not on every frame.
+
 ### Fixed
 
 - Installing the Nerd Font from the terminal prompt window: Oh My Posh versions before 30
