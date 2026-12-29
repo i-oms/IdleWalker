@@ -57,6 +57,10 @@ idlewalker-application.workspace = true
 idlewalker-platform.workspace = true
 idlewalker-ui.workspace = true
 
+# The icon and version details of idlewalker.exe; see build.rs.
+[build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
+
 [profile.release]
 opt-level = 3
 lto = "thin"

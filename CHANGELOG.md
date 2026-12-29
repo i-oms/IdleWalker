@@ -34,6 +34,10 @@ Notable changes are recorded here. The format follows
 
 ### Fixed
 
+- The program's windows now show the IdleWalker logo in their title bar, on the taskbar and
+  in the window switcher, in place of the system's blank icon (Windows and Linux; macOS
+  takes the icon from the app bundle). On Windows, `idlewalker.exe` carries the logo too, so
+  Explorer, shortcuts and Task Manager show it, with the name IdleWalker.
 - Installing the Nerd Font from the terminal prompt window: Oh My Posh versions before 30
   are now run without their full-screen interface, a failed install is no longer reported
   as installed, its real error is shown instead of unreadable terminal codes, and only

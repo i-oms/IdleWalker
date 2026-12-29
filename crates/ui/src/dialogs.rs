@@ -16,7 +16,7 @@ use winit::dpi::{PhysicalPosition, PhysicalSize, Position, Size};
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::keyboard::{Key, NamedKey};
-use winit::window::{Window, WindowLevel};
+use winit::window::{Icon, Window, WindowLevel};
 
 /// What a dialog asks of the app after an event.
 pub enum Outcome {
@@ -176,8 +176,10 @@ impl Dialog {
             place.map_or(0, |p| p.x),
             placed_top,
         );
+        let icon = |size| Icon::from_rgba(super::tray::logo_rgba(size), size, size).ok();
         let mut attrs = Window::default_attributes()
             .with_title(title)
+            .with_window_icon(icon(32))
             .with_inner_size(inner)
             // Framed dialogs lay out against the window's size, so they may be enlarged;
             // never below the size they open at, which is the least their rows need. The
@@ -193,7 +195,7 @@ impl Dialog {
         #[cfg(windows)]
         {
             use winit::platform::windows::WindowAttributesExtWindows;
-            attrs = attrs.with_skip_taskbar(bare);
+            attrs = attrs.with_skip_taskbar(bare).with_taskbar_icon(icon(256));
         }
         let window = Rc::new(el.create_window(attrs).ok()?);
         let context = softbuffer::Context::new(window.clone()).ok()?;
